@@ -1,6 +1,6 @@
 {
   "name": "dsh-occlusion-throttle",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "type": "module",
   "description": "被其他窗口完全遮挡时暂停 DSH 桌面端的动画渲染（rAF、CSS 与 Web Animations），重新可见立即恢复；带状态设置页与本地观察器。Pause DSH desktop animations while occluded and resume when visible.",
   "license": "MIT",
@@ -48,7 +48,7 @@
     "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.3.0-rc.4 <0.5.0-0"
+    "dsh": ">=0.2.3-alpha.1 <0.5.0-0"
   },
   "scripts": {
     "selftest": "node selftest.mjs && node client-selftest.mjs",

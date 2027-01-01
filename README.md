@@ -9,7 +9,7 @@ cores plus GPU work. This plugin detects occlusion through Win32 `WindowFromPoin
 (with per-monitor DPI awareness, ignored click-through/transparent overlays and
 DWM-cloaked windows), then pauses `requestAnimationFrame`, CSS animations and Web Animations
 until the window is visible again. The observer process itself measured about 0.12% of one core.
-Windows desktop only. Public release: **v0.2.2** (DSH `>=0.3.0-rc.4 <0.5.0-0`).
+Windows desktop only. Public release: **v0.2.3** (DSH `>=0.2.3-alpha.1 <0.5.0-0`).
 
 【中文说明见下，安装 / 验证 / 兼容性 / 发布清单都在后面。】
 
@@ -91,7 +91,7 @@ Electron 主进程 (6180)
 
 ## 安装
 
-仅支持 Windows 上的 DSH Desktop，要求 DSH `>=0.3.0-rc.4 <0.5.0-0`。
+仅支持 Windows 上的 DSH Desktop，要求 DSH `>=0.2.3-alpha.1 <0.5.0-0`。
 
 插件正式收录到市场后，可在 DSH 插件市场搜索 `dsh-occlusion-throttle`。
 
@@ -101,7 +101,7 @@ Electron 主进程 (6180)
 dsh plugin --profile desktop add github:codelearnerlu/dsh-occlusion-throttle
 ```
 
-可安装的预构建包附在 GitHub Release `v0.2.2`。安装后需要重启 DSH。发布状态与打包记录见 [PUBLISHING.md](./PUBLISHING.md)。
+可安装的预构建包附在 GitHub Release `v0.2.3`。安装后需要重启 DSH。发布状态与打包记录见 [PUBLISHING.md](./PUBLISHING.md)。
 
 观察器默认优先使用插件目录里本机编译的 `occlusion-watcher.exe`（不随 npm 包分发）；没有 exe 时自动回退到 `occlusion-watcher.ps1`。如需本机编译：
 
@@ -147,9 +147,15 @@ $env:DSH_OCCLUSION_TARGET_PID = "<pid>"  # 可选：盯着别的进程测 occlud
 3. 重启 DSH。
 
 > 发布状态、检查清单与打包注意事项见 [PUBLISHING.md](./PUBLISHING.md)。
-> 当前状态：**已发布到公开 GitHub 仓库与 Release `v0.2.2`；尚未发布到 npm，也未提交 dsh 市场。**
+> 当前状态：**已发布到公开 GitHub 仓库与 Release `v0.2.3`；尚未发布到 npm，也未提交 dsh 市场。**
 
 ## 兼容性
+
+### 兼容范围扩展（0.2.3）
+
+- `engines.dsh` 从 `>=0.3.0-rc.4 <0.5.0-0` 放宽为 `>=0.2.3-alpha.1 <0.5.0-0`。0.1.0 曾在 0.2.1 预发布线上使用；DSH 0.2.3 起对自定义 Web 路由启用准入校验，因此带本机配置/事件接口的 0.2.3 是最早纳入新声明的版本。当前核心逻辑已经过 0.3/0.4 的适配，并将初始化/清理保留在兼容回退中。
+- DSH 对 `engines.dsh` 启用预发布匹配；范围包含 `0.4.1-alpha.2` 等当前 0.4 预发布，但不声明未经验证的 0.5.x。
+- 0.2.1 的 Web Animations 路径已经覆盖旧版 Chromium；实际长期运行与性能验证仍以 0.3/0.4 为准，早期 0.2.3 线属于声明的兼容范围而非本次重新实机验证的环境。
 
 ### DSH 0.4.0-rc.2 适配（0.2.2）
 
@@ -207,7 +213,7 @@ $env:DSH_OCCLUSION_TARGET_PID = "<pid>"  # 可选：盯着别的进程测 occlud
 
 ### DSH 版本更新
 
-- 0.1.0 声明 `engines.dsh: ^0.2.1-rc.2`；0.2.0/0.2.1 更新为 `^0.3.0-rc.4`；0.2.2 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`（市场用它做兼容性标记；顶层优先于 `peerDependencies`）。
+- 0.1.0 声明 `engines.dsh: ^0.2.1-rc.2`；0.2.0/0.2.1 更新为 `^0.3.0-rc.4`；0.2.2 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`；0.2.3 再把下界放宽到 `>=0.2.3-alpha.1 <0.5.0-0`，不声明路由准入尚未生效的更早版本（市场用它做兼容性标记；顶层优先于 `peerDependencies`）。
 - 升级 DSH 后建议跑一次自检：
   ```powershell
   & $node .\selftest.mjs
