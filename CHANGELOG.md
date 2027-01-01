@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.2
+
+适配 DSH 0.4.0-rc.2，同时继续支持原来的 0.3 版本。
+
+- `engines.dsh` 从 `^0.3.0-rc.4` 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`，覆盖 0.3.0 预发布版/正式版、0.4.0 预发布版与 0.4.x，排除 0.5.0 及之后的版本。
+- 对照 DSH 0.4 升级指南：本插件使用的 `ctx.inject(['webServer'])`、`webServer.register`、`ctx.effect`、客户端 `settings.section`/locale 注册和 `window.__ModuleLoader__.load` 没有改名或删除，因此没有功能代码变更。
+
+## 0.2.1
+
+修复 DSH 0.3 的 Web Animations API 动画未被暂停的问题。
+
+- DSH 0.3 的主要界面动画不再只走 rAF/CSS；仅在 `sleep` 时挂起 rAF 和暂停 CSS 动画，渲染进程/GPU 仍然有持续动画。
+- 遮挡时通过 `Animation.pause()` 暂停文档及 open shadow root 中的 Web Animations，恢复时用 `Animation.play()` 恢复；轮询期间继续暂停新出现的动画。
+- 2026-12-20 实测（DSH 0.3.0-rc.4，StarRail 独占全屏遮挡）：
+  - 可见时：渲染进程 32.1% 单核、GPU 47.9%、帧写入约 20.4 MB/s；
+  - 插件生效遮挡时：渲染进程 7.1%、GPU 4.6%、帧写入约 1.83 MB/s；
+  - 与未启用插件时的遮挡基线（渲染 32.7%、GPU 58.4%、写入 22.2 MB/s）相比明显下降。
+- 切回 DSH 后日志确认 `client wake (visible)`，动画恢复。
+
+## 0.2.0
+
+适配 DSH `0.3.0-rc.4`。
+
+- `engines.dsh` 从 `^0.2.1-rc.2` 更新为 `^0.3.0-rc.4`。
+- Host 路由显式声明 `auth: 'required'`，适配 DSH 0.2.2-rc.2 起 WebServer 路由默认认证。
+- Client 清单增加 locale / settings 注入依赖。
+- Client 改为在 `apply` 的 `ctx.effect` 内安装 rAF 闸门、轮询、监听器与样式；禁用或热替换时清理。
+- 自检通过；已在 DSH 0.3.0-rc.4 实机启用验证：真实遮挡时记录 `client sleep (occluded)`，恢复后记录 `client wake (window-focus)`。
+
 ## 0.1.0
 
 首次发布。

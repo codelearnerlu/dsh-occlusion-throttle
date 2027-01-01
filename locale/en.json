@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Occlusion throttle",
-    "description": "Pause DSH animation rendering (requestAnimationFrame and CSS animations) while the window is fully occluded by another window, and resume the moment it becomes visible. Measured: the renderer keeps using 0.6-1.0 CPU cores while a fullscreen game covers it."
+    "description": "Pauses DSH animation rendering (requestAnimationFrame, CSS animations, and Web Animations) while the Windows desktop window is fully occluded, and resumes as soon as it becomes visible. Includes a settings page for live status, enable switch, polling interval, and recent events."
   }
 }

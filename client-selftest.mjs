@@ -13,6 +13,7 @@ globalThis.document = {
   visibilityState: 'visible',
   hasFocus: () => focusState,
   addEventListener(event, fn) { (listeners[event] ||= []).push(fn); },
+  removeEventListener(event, fn) { listeners[event] = (listeners[event] || []).filter((item) => item !== fn); },
   getElementById: () => null,
   createElement: () => styleEl,
 };
@@ -21,6 +22,7 @@ globalThis.window = {
   requestAnimationFrame(cb) { const id = rafSeq++; rafTimers.set(id, cb); return id; },
   cancelAnimationFrame(id) { rafTimers.delete(id); },
   addEventListener(event, fn) { (listeners[event] ||= []).push(fn); },
+  removeEventListener(event, fn) { listeners[event] = (listeners[event] || []).filter((item) => item !== fn); },
   __ModuleLoader__: { load(spec) { globalThis.__captured = spec; } },
 };
 
@@ -66,7 +68,7 @@ const requireStub = (name) => {
 const mod = captured.factory(requireStub);
 console.log('client module loaded, inject =', JSON.stringify(mod.inject));
 
-// 假 ctx：没有任何服务 → apply 直接返回；轮询在工厂阶段已经启动
+// 假 ctx：没有任何服务 → 不注册设置页；核心 rAF 闸门和轮询由 apply 安装
 let cleaned = null;
 mod.apply({ effect(fn) { cleaned = fn(); } });
 

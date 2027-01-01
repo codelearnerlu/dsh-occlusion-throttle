@@ -190,20 +190,36 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
       return entries.length;
     }
 
-    window.requestAnimationFrame = gatedRAF;
-    window.cancelAnimationFrame = gatedCAF;
+    let rafGateInstalled = false;
+    function installRafGate() {
+      if (!rafGateInstalled) {
+        window.requestAnimationFrame = gatedRAF;
+        window.cancelAnimationFrame = gatedCAF;
+        rafGateInstalled = true;
+      }
+      return () => {
+        if (!rafGateInstalled) return;
+        if (window.requestAnimationFrame === gatedRAF) window.requestAnimationFrame = rawRAF;
+        if (window.cancelAnimationFrame === gatedCAF) window.cancelAnimationFrame = rawCAF;
+        rafGateInstalled = false;
+        setSleeping(false, 'dispose');
+      };
+    }
 
     // ---- 样式 -----------------------------------------------------------
     function installStyle() {
-      if (document.getElementById(CSS_ID)) return;
+      const existing = document.getElementById(CSS_ID);
+      if (existing) return () => {};
       const style = document.createElement('style');
       style.id = CSS_ID;
       style.dataset.plugin = 'dsh-occlusion-throttle';
       style.textContent = CSS;
       (document.head || document.documentElement).appendChild(style);
+      return () => {
+        const element = document.getElementById(CSS_ID);
+        if (element && element.dataset.plugin === 'dsh-occlusion-throttle') element.remove();
+      };
     }
-    if (document.head) installStyle();
-    else document.addEventListener('DOMContentLoaded', installStyle, { once: true });
 
     // ---- 状态 / 轮询 ----------------------------------------------------
     const stats = { sleeping: 0, wakes: 0, lastState: 'unknown', lastAt: 0 };
@@ -219,6 +235,38 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
       if (recent.length > 12) recent.length = 12;
     }
 
+    // DSH 0.3 的主要界面动画改走 Web Animations API（element.animate 等），
+    // 不再受 requestAnimationFrame 或 animation-play-state 控制，需要直接暂停/恢复 Animation 对象。
+    const pausedAnimations = new Set();
+    function documentAnimations() {
+      const list = new Set();
+      if (typeof document.getAnimations === 'function') {
+        for (const animation of document.getAnimations()) list.add(animation);
+      }
+      if (typeof document.querySelectorAll === 'function') {
+        for (const element of document.querySelectorAll('*')) {
+          if (!element.shadowRoot || typeof element.shadowRoot.getAnimations !== 'function') continue;
+          for (const animation of element.shadowRoot.getAnimations()) list.add(animation);
+        }
+      }
+      return list;
+    }
+    function pauseAnimations() {
+      for (const animation of documentAnimations()) {
+        try {
+          if (animation.playState !== 'running') continue;
+          animation.pause();
+          pausedAnimations.add(animation);
+        } catch { /* ignore */ }
+      }
+    }
+    function resumeAnimations() {
+      for (const animation of pausedAnimations) {
+        try { if (animation.playState === 'paused') animation.play(); } catch { /* ignore */ }
+      }
+      pausedAnimations.clear();
+    }
+
     function setSleeping(next, reason) {
       if (next === sleeping) return;
       sleeping = next;
@@ -226,9 +274,11 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
       stats.lastAt = Date.now();
       try { document.documentElement.classList.toggle('dsh-occlusion-sleep', next); } catch { /* ignore */ }
       if (next) {
+        pauseAnimations();
         stats.sleeping += 1;
         sleepStartedAt = Date.now();
       } else {
+        resumeAnimations();
         stats.wakes += 1;
         if (sleepStartedAt) {
           pausedTotalMs += Date.now() - sleepStartedAt;
@@ -292,6 +342,7 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
         }
         const shouldSleep = eligible && occludedSince > 0 && (Date.now() - occludedSince) >= MIN_SLEEP_MS;
         setSleeping(shouldSleep, payload?.state || 'unknown');
+        if (shouldSleep) pauseAnimations();
       } catch {
         setSleeping(false, 'fetch-error');
       } finally {
@@ -308,18 +359,35 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
       void poll();
     }
 
+    function stopPolling() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      setSleeping(false, 'dispose');
+    }
+
     function wakeNow(reason) {
       setSleeping(false, reason);
       void poll();
     }
 
-    window.addEventListener('focus', () => wakeNow('window-focus'));
-    window.addEventListener('blur', () => { void poll(); });
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') setSleeping(false, 'doc-hidden');
-      else void poll();
-    });
-    document.addEventListener('pointerdown', () => wakeNow('pointerdown'), true);
+    function installWakeListeners() {
+      const onFocus = () => wakeNow('window-focus');
+      const onBlur = () => { void poll(); };
+      const onVisibility = () => {
+        if (document.visibilityState === 'hidden') setSleeping(false, 'doc-hidden');
+        else void poll();
+      };
+      const onPointer = () => wakeNow('pointerdown');
+      window.addEventListener('focus', onFocus);
+      window.addEventListener('blur', onBlur);
+      document.addEventListener('visibilitychange', onVisibility);
+      document.addEventListener('pointerdown', onPointer, true);
+      return () => {
+        window.removeEventListener('focus', onFocus);
+        window.removeEventListener('blur', onBlur);
+        document.removeEventListener('visibilitychange', onVisibility);
+        document.removeEventListener('pointerdown', onPointer, true);
+      };
+    }
 
     // ---- 设置页 ---------------------------------------------------------
     const STATE_KEY = {
@@ -498,6 +566,26 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
     const inject = ['slots', 'locale'];
 
     function apply(ctx) {
+      // 核心资源全部挂在 apply 的 ctx.effect 上：工厂只注册模块，不产生全局副作用。
+      // DSH 0.3 的插件热替换/禁用会执行这里的清理，而不会把旧的 rAF 包装和定时器留在页面上。
+      const installCore = () => {
+        const disposeStyle = installStyle();
+        const disposeRaf = installRafGate();
+        const disposeListeners = installWakeListeners();
+        startPolling();
+        return () => {
+          stopPolling();
+          disposeListeners();
+          disposeRaf();
+          disposeStyle();
+        };
+      };
+      if (typeof ctx?.effect === 'function') {
+        ctx.effect(installCore, 'occlusion-throttle: core');
+      } else {
+        installCore();
+      }
+
       const slots = ctx?.get?.('slots');
       const locale = ctx?.get?.('locale');
       if (!slots || !locale) return;
@@ -515,13 +603,6 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
 
       const t = locale.bind(NS);
 
-      if (typeof ctx.effect === 'function') {
-        ctx.effect(() => () => {
-          if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-          setSleeping(false, 'dispose');
-        }, 'occlusion-throttle: polling');
-      }
-
       slots.inject('settings.section', () => slots.register({
         name: 'settings.section',
         id: 'occlusion-throttle',
@@ -532,8 +613,9 @@ html.dsh-occlusion-sleep *::after{animation-play-state:paused!important}
       }, SettingsPage));
     }
 
-    // 工厂阶段就开始轮询：即使将来客户端运行时的 apply 契约变了，核心功能仍然生效
-    startPolling();
+    // 尽早接管：DSH 的界面循环可能在客户端模块 apply 之前就缓存了原生 rAF 引用。
+    // apply 仍会把这里拿到的清理函数挂到 ctx.effect，确保禁用/热替换时恢复。
+    installRafGate();
 
     try {
       window.__DSH_OCCLUSION_THROTTLE__ = { stats, poll, wakeNow, SettingsPage, get last() { return lastPayload; } };

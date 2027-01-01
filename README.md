@@ -4,11 +4,12 @@
 
 **English**: A DeepSeek Harness desktop plugin. While the app window is fully covered by
 another window (notably an exclusive-fullscreen game, which Chromium's own occlusion
-detection cannot see), the renderer keeps producing ~60 fps — measured at 0.6–1.0 CPU
-cores plus 0.5–0.9 cores in the GPU process. This plugin detects occlusion through Win32
-`WindowFromPoint` (with per-monitor DPI awareness, ignored click-through/transparent
-overlays and DWM-cloaked windows), then pauses `requestAnimationFrame` and CSS animations
-until the window is visible again. Cost: ~0.12% of one core, 15.7 MB. Windows only.
+detection cannot see), the renderer keeps animating — measured at roughly 0.6–1.0 CPU
+cores plus GPU work. This plugin detects occlusion through Win32 `WindowFromPoint`
+(with per-monitor DPI awareness, ignored click-through/transparent overlays and
+DWM-cloaked windows), then pauses `requestAnimationFrame`, CSS animations and Web Animations
+until the window is visible again. The observer process itself measured about 0.12% of one core.
+Windows desktop only. Public release: **v0.2.2** (DSH `>=0.3.0-rc.4 <0.5.0-0`).
 
 【中文说明见下，安装 / 验证 / 兼容性 / 发布清单都在后面。】
 
@@ -80,30 +81,33 @@ Electron 主进程 (6180)
 | 文件 | 作用 |
 |---|---|
 | `index.js` | 宿主插件：拉起观察器、解析状态、暴露 HTTP 接口 |
-| `client.js` | 前端插件：轮询状态、闸断 rAF、暂停 CSS 动画、恢复 |
+| `client.js` | 前端插件：轮询状态、闸断 rAF、暂停 CSS 与 Web Animations、恢复 |
 | `occlusion-watcher.ps1` | 常驻观察器（PowerShell 循环，只做查询，不改系统） |
 | `occlusion-watcher.cs` | 上面脚本用到的 Win32 P/Invoke 声明 |
+| `watcher-exe.cs` | 可选的 C# 原生观察器源码，可用下面的命令在本机编译 |
 | `cordis.patch.yml` | bundle 挂载声明 |
 | `selftest.mjs` | 宿主自检：假 ctx 挂载 + 请求状态接口 |
-| `client-selftest.mjs` | 前端自检：DOM 打桩验证 rAF 闸门与恢复 |
+| `client-selftest.mjs` | 前端自检：DOM 打桩验证 rAF 闸门、Web Animations 与恢复 |
 
-## 安装（3 步，需要重启 DSH）
+## 安装
 
-把插件链接进 desktop profile（`$src` 换成你 clone 下来的目录）：
+仅支持 Windows 上的 DSH Desktop，要求 DSH `>=0.3.0-rc.4 <0.5.0-0`。
 
-```powershell
-$profile = "$env:USERPROFILE\.dsh\profiles\desktop"
-$src     = "<你的路径>\dsh-occlusion-throttle"
-cmd /c mklink /J "$profile\node_modules\dsh-occlusion-throttle" $src
+插件正式收录到市场后，可在 DSH 插件市场搜索 `dsh-occlusion-throttle`。
+
+在正式发布前，可以从源码安装到 desktop profile：
+
+```sh
+dsh plugin --profile desktop add github:codelearnerlu/dsh-occlusion-throttle
 ```
 
-然后编辑 `$profile\package.json`：
+可安装的预构建包附在 GitHub Release `v0.2.2`。安装后需要重启 DSH。发布状态与打包记录见 [PUBLISHING.md](./PUBLISHING.md)。
 
-1. `dependencies` 里加一行
-   `"dsh-occlusion-throttle": "link:D:/Study/DeepSeek Harness Workspace/dsh-occlusion-throttle",`
-2. `dsh.profile.bundles` 数组里加一项 `"dsh-occlusion-throttle"`
+观察器默认优先使用插件目录里本机编译的 `occlusion-watcher.exe`（不随 npm 包分发）；没有 exe 时自动回退到 `occlusion-watcher.ps1`。如需本机编译：
 
-重启 DSH（托盘退出后重新打开）。
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" -nologo -optimize+ -out:occlusion-watcher.exe watcher-exe.cs
+```
 
 ## 验证
 
@@ -131,10 +135,9 @@ cmd /c mklink /J "$profile\node_modules\dsh-occlusion-throttle" $src
 ## 自检（不装也能跑）
 
 ```powershell
-$node = "$env:USERPROFILE\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe"
-& $node .\selftest.mjs                                  # 宿主：状态接口
-& $node .\client-selftest.mjs                           # 前端：rAF 闸门
-$env:DSH_OCCLUSION_TARGET_PID = "18248"                 # 可选：盯着别的进程测 occluded 分支
+node .\selftest.mjs             # 宿主：真实状态接口、配置写入与观察器重启
+node .\client-selftest.mjs      # 前端：rAF、Web Animations、设置页与清理
+$env:DSH_OCCLUSION_TARGET_PID = "<pid>"  # 可选：盯着别的进程测 occluded 分支
 ```
 
 ## 卸载
@@ -143,10 +146,27 @@ $env:DSH_OCCLUSION_TARGET_PID = "18248"                 # 可选：盯着别的�
 2. 删掉 `node_modules\dsh-occlusion-throttle` 这个链接；
 3. 重启 DSH。
 
-> 发布到 npm / dsh 市场的完整步骤见 [PUBLISHING.md](./PUBLISHING.md)。
-> 当前仓库只是暂存点：**尚未发布到 npm，也未提交市场**。
+> 发布状态、检查清单与打包注意事项见 [PUBLISHING.md](./PUBLISHING.md)。
+> 当前状态：**已发布到公开 GitHub 仓库与 Release `v0.2.2`；尚未发布到 npm，也未提交 dsh 市场。**
 
 ## 兼容性
+
+### DSH 0.4.0-rc.2 适配（0.2.2）
+
+- `engines.dsh` 从 `^0.3.0-rc.4` 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`，同时保留对 DSH 0.3.0 的兼容，并覆盖 0.4.0 预发布版与 0.4.x。
+- 对照 DSH 0.4 的升级指南，插件使用的 Host 路由/服务注入、`ctx.effect` 与客户端 `settings.section`、locale 注册接口没有移除或变更，运行时逻辑无需改动。
+
+### DSH 0.3.0-rc.4 适配（0.2.x）
+
+- `engines.dsh` 更新为 `^0.3.0-rc.4`。
+- DSH 0.3 的 WebServer 路由默认要求认证；`state` / `config` / `event` 路由显式声明 `auth: 'required'`，由桌面端同源已登录页面访问。
+- Client 清单声明了 `@deepseek-ai/dsh-client-locale` 与 `@deepseek-ai/dsh-client-ui-settings` 注入依赖，确保设置分区在服务就绪后注册。
+- rAF 闸门、轮询、事件监听器和样式从 factory 移到 `apply` 的 `ctx.effect` 中，禁用或热替换插件时会恢复原始 rAF/定时器并清理样式；同时保留早期的 rAF 接管，避免主界面循环在 apply 前缓存原生 rAF。
+- **0.2.1**：DSH 0.3 的主界面动画使用 Web Animations API，CSS `animation-play-state` 和 rAF 闸门无法暂停它们。插件现在在遮挡时暂停 `document.getAnimations()`（含 open shadow root）中的运行中动画，恢复可见时调用 `play()` 继续。
+- 2026-12-20 实测（本机 DSH 0.3.0-rc.4）：
+  - 普通 Edge 窗口遮挡：Chromium 自带降频有效，渲染进程约 0.96% 单核，GPU 约 0.08%；
+  - 独占全屏 `StarRail` 遮挡：渲染进程仍约 32.7% 单核，GPU 约 58.4%，帧写入约 22 MB/s，与可见时基本持平，因此本插件仍然有必要；
+  - 启用本插件（0.2.1，修复 Web Animations 后）实测：游戏遮挡时进入 `client sleep (occluded)`；可见时渲染进程 32.1% 单核、GPU 47.9%、帧写入约 20.4 MB/s，遮挡时降到 7.1% / 4.6% / 1.83 MB/s；切回 DSH 后记录 `client wake (visible)`，界面正常恢复。
 
 ### 依赖的接口与稳定性
 
@@ -187,7 +207,7 @@ $env:DSH_OCCLUSION_TARGET_PID = "18248"                 # 可选：盯着别的�
 
 ### DSH 版本更新
 
-- 已声明 `engines.dsh: ^0.2.1-rc.2`（市场用它做兼容性标记；顶层优先于 `peerDependencies`）。
+- 0.1.0 声明 `engines.dsh: ^0.2.1-rc.2`；0.2.0/0.2.1 更新为 `^0.3.0-rc.4`；0.2.2 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`（市场用它做兼容性标记；顶层优先于 `peerDependencies`）。
 - 升级 DSH 后建议跑一次自检：
   ```powershell
   & $node .\selftest.mjs
@@ -195,35 +215,18 @@ $env:DSH_OCCLUSION_TARGET_PID = "18248"                 # 可选：盯着别的�
   curl.exe -s http://127.0.0.1:6982/dsh-occlusion-throttle/state
   ```
 
-## 发布到 dsh 市场要准备什么
+## 发布说明
 
-1. **上架路径**：市场客户端本身不收条目。插件目录在
-   [`awesome-dsh-plugin/awesome-dsh-plugin`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)，
-   去那边提 **一个 PR**，往列表里加一条（npm 包名 + 仓库地址 + 描述）；
-   dshmarket.com 与市场客户端会在一两天内自动收录。
-   市场只允许安装该 registry 里列出的源，其它一律拒绝。
-2. **必须能装**：发布到 npm（或 GitHub 源）。包内需带
-   - `engines.dsh`（没有它，市场不显示兼容性标记）
-   - `dsh.bundle.patch` 指向的 `cordis.patch.yml`
-   - `dsh.client`（`platform: "web"`）
-3. **元数据**：`name`（建议 `dsh-` 前缀）、`version`、中英 `description`、
-   `license`、`repository` / `homepage` / `bugs`、`keywords`（含 `dsh-plugin`）、
-   `icon.png`、`files` 白名单。
-4. **不要打包预编译 exe**（供应链角度最容易被质疑）。建议：
-   - npm 包只带 `watcher-exe.cs` + `occlusion-watcher.ps1`；
-   - README 里给一条 `csc -nologo -optimize+ -out:occlusion-watcher.exe watcher-exe.cs`；
-   - 用户本地生成后宿主自动优先使用（代码已经是「有 exe 用 exe，没有用 ps1」）。
-5. **不要带 postinstall / prepack 脚本**：市场对构建脚本有额外处理，容易踩坑。
-6. **写清权限**：只读窗口几何、只与本机 `127.0.0.1` 通信、不上传任何数据、不联网。
-7. **平台声明**：`os: ["win32"]`；非 Windows 直接 no-op（宿主已判断 `process.platform`）。
-8. **建议补一个设置分区**（enabled / 轮询间隔 / 是否允许编译观察器）。
-   市场里绝大多数插件都有设置页，没有也能上，但体验差一截。
-9. **版本语义**：0.1.0 起；破坏性变化升 minor（0.x 阶段）。
+- 市场条目位于 [`awesome-dsh-plugin/awesome-dsh-plugin`](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin) 的 `data/plugins/codelearnerlu__dsh-occlusion-throttle.yml`。
+- npm 包只带构建源码与 PowerShell 回退脚本；本机编译的 `occlusion-watcher.exe` 被 `.gitignore` 和 `files` 白名单排除，不随包分发。
+- 只读窗口几何、只在本机 `127.0.0.1` 通信、不上传数据、不联网；不包含 `postinstall` 或 `prepack`。
+- 当前已带实时状态、启用开关、轮询间隔（300–2000 ms）与最近事件设置页。
+- 发布前检查、版本规则和提交步骤见 [PUBLISHING.md](./PUBLISHING.md)。
 
 ## 已知边界
 
 - 只支持 Windows（依赖 Win32 `WindowFromPoint`）。
 - 判断是「整窗被遮挡」；**部分遮挡**（有任何一个采样点露出来）视为可见，不降频。
 - 暂停 rAF 只影响动画；文本流式更新走 React 直接提交 DOM，仍会正常刷新，但**动画类效果在遮挡期间不动**。
-- 观察器是一个常驻 PowerShell 进程（只做查询，实测开销 < 0.5% 单核）。
+- 宿主会拉起一个常驻观察器助手（优先本机编译的 exe，缺失时回退 PowerShell；只做查询，实测开销约 0.12%–0.6% 单核）。
 - 如果将来 DSH 自己支持了遮挡检测，这个插件可以直接删掉。

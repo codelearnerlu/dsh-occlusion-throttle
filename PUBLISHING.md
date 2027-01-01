@@ -1,140 +1,57 @@
-# 发布清单（等用一段时间后再做）
+# 发布检查清单 — dsh-occlusion-throttle 0.2.2
 
-> 先把插件在自己机器上跑一段时间，记录问题与调优；确认稳定后再按本清单发布。
-> 当前状态：**代码已推到 GitHub，尚未发布到 npm，也未提交市场。**
+> 更新：2027-01-01。本文件是维护者的发布前检查表，不随 npm 包分发。
+> **当前状态：0.2.2 已发布到公开 GitHub 仓库及 Release；尚未发布 npm，也未提交市场。**
 
-仓库：https://github.com/codelearnerlu/dsh-occlusion-throttle
+## 当前版本与远端
 
----
-
-## 0. 发布前自检
-
-在仓库根目录执行：
-
-```powershell
-# 用本机 Node（见下方「本机环境」）
-& "D:\Software\AI\node\node.exe" selftest.mjs
-& "D:\Software\AI\node\node.exe" client-selftest.mjs
-```
-
-期望：宿主 3 条路由 OK、前端 6 项 PASS、设置页渲染 PASS。
-
-打包预演（确认没有把 exe / 无关文件带进去）：
-
-```powershell
-& "D:\Software\AI\node\node.exe" "C:\Users\lbx\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs" pack
-```
-
-目前实测：**31 KB / 16 个文件，不含 `occlusion-watcher.exe`**（它是构建产物，`.gitignore` 已排除）。
-
----
-
-## 1. 版本号
-
-- 现在是 `0.1.0`。
-- 之后每次改代码：修 bug → `0.1.x`；加功能/改行为 → `0.x.0`。
-- 改完同步更新 `CHANGELOG.md`，然后：
-
-```powershell
-git add -A
-git commit -m "release: v0.1.1"
-git tag v0.1.1
-git push && git push --tags
-```
-
----
-
-## 2. 发布到 npm
-
-包名 `dsh-occlusion-throttle` 已确认在 npm registry **未被占用**（返回 404）。
-
-```powershell
-$env:Path = "D:\Software\AI\node;$env:Path"
-npm login                                    # 浏览器授权
-cd "D:\Study\DeepSeek Harness Workspace\dsh-occlusion-throttle"
-npm publish --access public
-```
-
-验证：
-
-```powershell
-npm view dsh-occlusion-throttle version      # 应为 0.1.0
-```
-
-不想用浏览器登录时，可以在 npmjs.com 建一个 **Automation token**，写进 `%USERPROFILE%\.npmrc`：
-
-```
-//registry.npmjs.org/:_authToken=<token>
-```
-
-之后也可以用 DSH 自带的 pnpm 发布（等价于 npm publish）：
-
-```powershell
-& "D:\Software\AI\node\node.exe" `
-  "C:\Users\lbx\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs" publish --access public
-```
-
-> 72 小时内可以用 `npm unpublish dsh-occlusion-throttle@0.1.0` 撤回。
-
----
-
-## 3. 提交到 dsh 市场
-
-市场的插件列表来自精选仓库 [awesome-dsh-plugin/awesome-dsh-plugin](https://github.com/awesome-dsh-plugin/awesome-dsh-plugin)
-（**不是** dshmarket 仓库）。市场只允许安装该 registry 中列出的源。
-
-流程：向上面那个仓库提一个 PR，在 README 对应分类里加一条（README 有 3 MB / 9000+ 条，
-用网页编辑 + Ctrl+F 定位分类段落，照相邻条目格式写）。
-
-可直接使用的条目：
-
-```json
-{
-  "name": "dsh-occlusion-throttle",
-  "owner": "codelearnerlu",
-  "url": "https://github.com/codelearnerlu/dsh-occlusion-throttle",
-  "category": "ui",
-  "description": {
-    "en": "Pauses the DSH desktop renderer while its window is fully occluded by another window (notably an exclusive-fullscreen game) and resumes immediately when visible. Detects occlusion through Win32 WindowFromPoint, ignores click-through overlays and DWM-cloaked windows, then gates requestAnimationFrame and CSS animations. Costs about 0.12% of one core. Windows only.",
-    "zh": "DSH 桌面端被其他窗口（尤其独占全屏游戏）完全遮挡时暂停动画渲染，重新可见立刻恢复：用 Win32 WindowFromPoint 判断遮挡、过滤点穿覆盖层与 cloaked 窗口，再闸断 requestAnimationFrame 与 CSS 动画；自身开销约 0.12% 单核。仅 Windows。"
-  },
-  "npm": "dsh-occlusion-throttle",
-  "install": "dsh plugin --profile web add dsh-occlusion-throttle"
-}
-```
-
-PR 标题（照现有 PR 的写法）：
-
-```
-Add codelearnerlu/dsh-occlusion-throttle: pause rendering while occluded
-```
-
-收录后安装命令即 `dsh plugin --profile web add dsh-occlusion-throttle`。
-站点与市场通常一两天内自动刷新。
-
----
-
-## 4. 可选加分项
-
-- ✅ 设置页截图已放 `docs/screenshots/settings.png`，README 顶部引用了它（市场没有策展截图时会从 README 抽取）。
-- 仓库 About 已填 Description 与 Topics（dsh / dsh-plugin / deepseek-harness / performance / windows / electron）。
-- `engines.dsh` 目前是 `^0.2.1-rc.2`；DSH 升级并验证后再放宽。
-
----
-
-## 本机环境备忘（这台机器）
-
-| 用途 | 路径 |
+| 项 | 状态 |
 |---|---|
-| 独立 Node.js v24.22.2 + npm 11.19.1 | `D:\Software\AI\node\`（免安装，未进 PATH） |
-| DSH 自带 Node（**别动，DSH 在用**） | `C:\Users\lbx\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\node\bin\node.exe` |
-| DSH 自带 pnpm 11.28.5 | `C:\Users\lbx\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\pnpm\bin\pnpm.mjs` |
-| 插件源码 | `D:\Study\DeepSeek Harness Workspace\dsh-occlusion-throttle` |
-| 装进 DSH 的方式 | `node_modules\dsh-occlusion-throttle` 目录链接 + profile `package.json` 的 dependencies/bundles |
+| 本地版本 | `0.2.2`，`engines.dsh: >=0.3.0-rc.4 <0.5.0-0`，支持 Windows Desktop |
+| 当前运行 | DSH `0.4.0-rc.2`，插件 fiber `active`，状态路由返回 `401`（已注册且受准入保护） |
+| 公开仓库 | <https://github.com/codelearnerlu/dsh-occlusion-throttle>（MIT） |
+| 远端 `main` | 已更新到 0.2.2 发布提交并打 `v0.2.2` 标签，GitHub Release 附版本无关文件名的 tarball |
+| npm | 包名 `dsh-occlusion-throttle` 可用（registry 404），尚未发布 |
+| dsh 市场 | 尚未提交收录 |
 
-**已知坑**：本机 `hosts` 把 `api.github.com` 指到了 `127.0.0.1`（广告屏蔽列表），
-所以 `curl https://api.github.com` 会失败。需要调用 GitHub API 时可以临时绕过：
+## 发布前检查（已完成）
 
-```powershell
-curl.exe --resolve api.github.com:443:<真实IP> ...
-```
+- [x] `node --check index.js`、`node --check client.js`。
+- [x] `node selftest.mjs`：Host 注册状态/配置/事件路由，真实状态端点响应，轮询间隔写入并重启观察器，测试后恢复配置。
+- [x] `node client-selftest.mjs`：rAF 闸门、Web Animations 暂停/恢复、设置页渲染与文案、唤醒后补跑回调、清理逻辑。
+- [x] 实机启用：DSH 0.4.0-rc.2 上插件 active；设置页与状态路由正常注册。实际全屏遮挡性能数据是 0.3 阶段测得的，0.4 尚未重新做独占全屏压测。
+- [x] 公共元数据：MIT、作者、仓库/主页/问题链接、关键字、`engines.dsh`、`os: ["win32"]`、`dsh.bundle`、`dsh.client`、本地化标题/描述、PNG 图标、发布文件白名单。
+- [x] 打包白名单排除 `occlusion-watcher.exe`、`PUBLISHING.md`、测试日志与用户配置；包内仅带观察器源码、PowerShell 回退与可选本地编译脚本。
+- [x] 2027-01-02 最终 `npm pack` 成功：`dsh-occlusion-throttle-0.2.2.tgz`，17 个文件、126,310 字节，SHA-256 `1269bee3c239c82eb6c652241678435dcbb7d53e7fe618df47b77561739cd3cb`；tarball 不提交到源码树，只作为 GitHub Release 资产发布。
+- [x] 安全面：三条 `/dsh-occlusion-throttle/*` 路由显式 `auth: 'required'`，仅环回地址，仅查询窗口几何，不联网、不上传数据、不含安装脚本。
+
+## 公开发布时已完成
+
+1. 已把本地 0.2.x 改动发布到公开 `main`，打 `v0.2.2` 标签，并创建 GitHub Release。旧 `v0.1.0` 标签保留不动。
+2. 已用 `npm pack` 复验 0.2.2 tarball 清单与哈希，并作为 Release 资产提供；tarball 不提交到源码树。
+
+## 尚未执行：npm 与市场（本轮明确不做市场提交）
+
+1. 发布 npm（需要维护者自己的 npm 登录或 Automation token；本机当前没有 npm 凭据）。目前只有 GitHub/Release，npm registry 上没有本包。
+2. 本阶段不提交市场。将来若提交，在 `awesome-dsh-plugin/awesome-dsh-plugin` 的 `data/plugins/` 新增 `codelearnerlu__dsh-occlusion-throttle.yml`，只改这一个文件并提 PR。参考条目（`install_profile` 需上游先支持桌面默认 profile；在该支持合并前省略这一行）：
+
+   ```yaml
+   url: https://github.com/codelearnerlu/dsh-occlusion-throttle
+   name: codelearnerlu/dsh-occlusion-throttle
+   category: ui
+   description:
+     en: Pauses DSH desktop animations (requestAnimationFrame, CSS animations and Web Animations) while its window is fully occluded by another window, and resumes when it is visible again. Windows desktop only.
+     zh: Windows 桌面端被其他窗口完全遮挡时暂停 DSH 动画渲染（rAF、CSS 动画与 Web Animations），重新可见立即恢复；设置页提供启用开关、轮询间隔与最近事件。
+   icon: https://raw.githubusercontent.com/codelearnerlu/dsh-occlusion-throttle/main/icon.png
+   tarball: https://github.com/codelearnerlu/dsh-occlusion-throttle/releases/download/v0.2.2/dsh-occlusion-throttle.tgz
+   install_profile: desktop
+   ```
+
+3. 新增仓库创建后需满 24 小时；本仓库早已创建，不涉及该门槛。PR 的 `PR check` 与 `Submission gate` 均绿后再等维护者合并。
+4. 不要把本文件、个人绝对路径、凭据或本机日志带入发布物。
+
+## 版本规则
+
+- 当前处于 `0.x`：修 bug 升 patch；新增功能/行为调整升 minor。
+- 每次发布同步 CHANGELOG、`package.json`、自检与 README 兼容性说明。
+- 当前版本线：0.1.0 对应旧 DSH；0.2.0/0.2.1 面向 DSH 0.3；0.2.2 扩宽为 `>=0.3.0-rc.4 <0.5.0-0`，同时覆盖 DSH 0.3 与 0.4 系列。

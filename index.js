@@ -301,6 +301,7 @@ export function apply(ctx) {
       const offState = webServer.register({
         kind: 'exact',
         path: STATE_PATH,
+        auth: 'required',
         handler(req, res) {
           if (!isLoopback(req)) return sendJson(res, 403, { error: 'loopback access only' });
           if (req.method !== 'GET') {
@@ -315,6 +316,7 @@ export function apply(ctx) {
       const offConfig = webServer.register({
         kind: 'exact',
         path: CONFIG_PATH,
+        auth: 'required',
         async handler(req, res) {
           if (!isLoopback(req)) return sendJson(res, 403, { error: 'loopback access only' });
           if (req.method === 'GET') { sendJson(res, 200, config); return; }
@@ -346,6 +348,7 @@ export function apply(ctx) {
       const offEvent = webServer.register({
         kind: 'exact',
         path: EVENT_PATH,
+        auth: 'required',
         async handler(req, res) {
           if (!isLoopback(req)) return sendJson(res, 403, { error: 'loopback access only' });
           if (req.method !== 'POST') {
